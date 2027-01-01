@@ -103,5 +103,5 @@ export function mountCheckoutRoute(
     sendJson(res, 200, { ok: true, branch: result.branch });
   });
 
-  return webServer.register({ kind: 'prefix', path: '/api/gitnexus/checkout', handler });
+  return webServer.register({ kind: 'prefix', path: '/api/gitnexus/checkout', handler, auth: 'required' });
 }

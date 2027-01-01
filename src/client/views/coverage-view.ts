@@ -14,6 +14,7 @@ import { MemoizedOverviewBody } from '../sections/overview';
 import { MemoizedGitActivitySection, activityCollapsed, activityView } from '../sections/activity';
 import { ProvenanceBlock, provenanceCollapsed } from '../sections/capabilities';
 import { ToolchainNotice } from '../sections/install';
+import { DiagnosticsSection } from '../sections/diagnostics';
 import { MemoizedLanguageSection } from '../sections/languages';
 import { LargeFileList } from '../sections/large-files';
 import { MaintenanceSection, type MaintenanceStartMode } from '../sections/maintenance';
@@ -864,6 +865,7 @@ export function CoverageView({
         onInstall,
         onCancelInstall,
       }),
+      h(DiagnosticsSection, { projectPath }),
       h(
         'div',
         { style: { gridColumn: '1 / -1', display: 'flex', gap: '8px', alignItems: 'flex-start' } },
@@ -927,6 +929,7 @@ export function CoverageView({
         onInstall,
         onCancelInstall,
       }),
+      h(DiagnosticsSection, { projectPath }),
       h(
         'div',
         { style: { gridColumn: '1 / -1', display: 'flex', gap: '8px', alignItems: 'flex-start' } },
@@ -1012,6 +1015,7 @@ export function CoverageView({
       onInstall,
       onCancelInstall,
     }),
+    h(DiagnosticsSection, { projectPath }),
 
     workspaceSection,
 

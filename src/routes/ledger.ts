@@ -92,5 +92,5 @@ export function mountLedgerRoute(webServer: WebServerService, deps: LedgerRouteD
     sendJson(res, 200, { ok: true, ...payload, readAt: new Date().toISOString() });
   });
 
-  return webServer.register({ kind: 'prefix', path: '/api/gitnexus/ledger', handler });
+  return webServer.register({ kind: 'prefix', path: '/api/gitnexus/ledger', handler, auth: 'required' });
 }

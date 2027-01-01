@@ -4,7 +4,7 @@
 
 [English](README.md) · **简体中文**
 
-**当前版本：[0.1.12](https://github.com/Moowningstar/gitnexus-plus/releases/tag/v0.1.12)** · [npm](https://www.npmjs.com/package/dsh-gitnexus-plus) ·
+**当前版本：[0.1.13](https://github.com/Moowningstar/gitnexus-plus/releases/tag/v0.1.13)** · [npm](https://www.npmjs.com/package/dsh-gitnexus-plus) ·
 [问题反馈](https://github.com/Moowningstar/gitnexus-plus/issues)
 
 [插件做什么](#插件做什么) · [安装](#安装) · [遇到问题怎么解决](#遇到问题怎么解决) ·
@@ -21,6 +21,7 @@
 - **刷新门禁（Tier 0）**：在给出刷新按钮之前，用工作区文件与索引记录的 sha256（`.gitnexus/gitnexus.json` 的 `fileHashes`）比对，报告真正变化的内容：改 / 增 / 删，以及被索引策略排除的文件。工作区没变时毫秒级给出结论、**不启动分析器**，按钮直接说明"无需刷新"，而不是让你等一次几分钟的重建。只有比对**锚定在索引记录的提交**上时才会说"已是最新"；索引没记录提交时会退化为工作区与 `HEAD` 比较，并明确说"无法确认"，而不是冒充新鲜。
 - **存储状态，不只是「有没有索引」**：GitNexus 1.6.13 在写入前会检查 `.gitnexus`，它区分的是六种状态而不是两种，其中四种既不是 `owned` 也不是不存在，一律说成「没有索引」是错的。面板现在会说出实际状态：`unowned`（有数据但没有归属元数据）、`foreign`（元数据指向另一个仓库或另一个存储目录——检出版本被移动过，或整个目录连同 `.gitnexus` 被复制走）、`invalid_storage`（有元数据但解析不了）、`unknown`（字节读不出来，这是本插件自己的状态，免得把「读不到」说成「文件坏了」）。只有 `owned` 算可用索引；被挡住时的界面会写明是哪一种，并只给**全量重建**、不显示**初始化索引**——上游对这四种状态一律拒绝初始化写入。文本输出同理：`GitNexus index: BLOCKED (<state>)`，不再是 `NOT FOUND`。
 - **读路径问的和面板是同一个问题**：搜索与三个图工具（`impact` / `context` / `query`）以前只确认清单在不在，然后直接打开 `.gitnexus/lbug`——检出版本被移动或复制过时，读到的是**别人的图**。现在它们先问存储状态，不可用时回 `409 index-not-usable`，句子与面板被挡住时显示的完全一致（从未建过索引的项目回 `409 no-index`）。这道闸在解析清单**之前**，因为解析本身不校验归属。走 git 对象的路由（提交的文件、文件历史、检出）仍然不需要索引，它们根本不读图。
+- **找不到 GitNexus 时能自诊断**：DSH 可能在没有 `PATH` 的环境里运行插件代码，所以「没找到」不等于「没安装」。面板顶部的只读**自诊断**卡片、`gitnexus_doctor` 工具与 `GET /api/gitnexus/doctor` 会报告实际测得的事实：Node 运行环境、`PATH` 是否存在、GitNexus 包与 CLI 的发现路径、插件托管安装目录，以及仓库的存储状态。环境为空时仍会探测已知的 npm / nvm 安装落点；什么都测不到时结论是 `unknown`，不会误报 `absent`。一切正常时这张卡片不出现。
 - **图视图**：把索引里的社区画在 canvas 上，跨社区关系按权重聚合；点社区看成员符号及它们之间的关系，点符号在文件查看器里定位到行。节点与边预算由宿主限制，并明确写出省略了多少。社区之外的符号可用**符号视图**切换查看：它是按文件顺序截断的全仓库符号投影，结构全貌仍看社区视图。**展开**是居中弹窗而不是全屏。卡片滚动到视口附近才发起图请求。
 - **3D 视图**：完整、可旋转的图直接复用 GitNexus 自带的 Web 前端，而不是自己重画。面板按需启动 `gitnexus serve`（每个宿主一个进程，插件卸载时停止），在自己的弹层 iframe 里展示，旁边有**在新标签页打开**和**停止服务**。服务用与分析器同一个 CLI 启动，并带上**真正登记了这个仓库**的 `GITNEXUS_HOME` 注册表，所以 URL 打开的是当前项目而不是别的已索引仓库；启动失败时把子进程自己的输出显示出来（索引版本不匹配会看到 `Trying to read a database file with a different version`，而不是一片空白）。端口上已有的服务只要能看见本仓库就直接接管、绝不杀掉。弹层默认占可用视口的 86%，顶部有**紧凑 / 标准 / 铺满**三档，右下角可拖动到任意大小；尺寸记在 `localStorage` 里，窗口变小时自动收进视口。端口可配置（`webViewPort`）。
 - **AI 设置自动填好**：SPA 把供应商设置存在 `sessionStorage` 里，而跨源的 iframe 写不进去。插件改为给服务端一份生成的 `index.html`（通过 `GITNEXUS_WEB_DIST`），在 SPA 的模块脚本运行**之前**就把 `gitnexus-llm-settings` 种好；供应商、Key、模型分别取自 `GITNEXUS_PLUS_AI_PROVIDER` / `GITNEXUS_PLUS_AI_API_KEY` / `GITNEXUS_PLUS_AI_MODEL`，可选 `GITNEXUS_PLUS_AI_BASE_URL`（OpenAI 兼容端点、Azure 端点、Ollama 地址）。于是每个标签页都不用再手贴 Key。一个变量都没设时对话框保持原样；设了一半或写错（比如少了 `GITNEXUS_PLUS_AI_MODEL`）会在卡片上说明，服务照常启动。生成的页面随服务一起删除，接管的外部服务绝不改动；Key 只写进那一个页面，卡片上只看得到供应商、模型和端点。
@@ -49,8 +50,10 @@
 
 前置：
 
-- DSH `>=0.2.0-rc.2 <0.3.0`（已逐项对照桌面宿主 `0.2.1-rc.3`：本插件用到的 `shell`、
-  `webServer`、`sandboxPolicy`、`tools` 服务，`sidebar.right.pane.tab` 槽位与客户端 primitives 都在）
+- DSH `^0.4.0-rc.2`（已对照桌面宿主 `0.4.0-rc.2`：本插件用到的 `shell`、`webServer`、
+  `sandboxPolicy`、`tools`、`systemPrompt`、`approval` 服务，`sidebar.right.pane.tab` 槽位、
+  `useSessions` / `useWorkspaces` 标准 hook 与客户端 primitives 都在；命名路由显式声明
+  `auth: 'required'`，客户端在 React 19 运行时上运行）
 - Node `>=22`
 - GitNexus `>=1.6.0 <2.0.0`（peer，不随本插件安装）
 
@@ -105,8 +108,11 @@ DSH 内暴露：
   用自然语言问图“这块功能在哪”，返回流程、流程内符号与同名定义
 - 工具 `gitnexus_risk`：`{ repo, refresh?, limit? }` —— 当前改动集破坏了什么：文件已删除但
   仍有调用者的符号，以及被改动、仍被其它文件引用的符号；答案来自上一次分析的结构判读，不是编译结论
+- 工具 `gitnexus_doctor`：`{ repo? }` —— 自诊断：Node 环境、是否有 `PATH`、GitNexus 包与 CLI
+  的发现路径、插件托管安装目录、仓库存储状态与可执行的修复提示；只读，不安装也不启动进程
 - 路由 `GET /api/gitnexus/projects?root=<workspace>`：列出工作区下的项目（已索引与未索引 git）
 - 路由 `GET /api/gitnexus/coverage?repo=<project>`
+- 路由 `GET /api/gitnexus/doctor?repo=<project>`：与 `gitnexus_doctor` 相同的只读诊断（面板自诊断卡）
 - 路由 `GET /api/gitnexus/search?repo=<project>&q=<keyword>&limit=20`
 - 路由 `GET /api/gitnexus/file-history?repo=<project>&path=<file>&days=7`：单个文件的
   有界提交时间线
@@ -147,8 +153,8 @@ npm run check
 npm test
 ```
 
-`npm test` 会先构建，再依次跑引擎、插件、客户端三套 —— 0.1.12 时共 1520 项（引擎 1072、插件 92、
-客户端 356；其中三处引擎用例只在本地索引记录了提交时才跑，没有提交的检出报 1517）。三套 runner
+`npm test` 会先构建，再依次跑引擎、插件、客户端三套 —— 0.1.13 时共 1533 项（引擎 1081、插件 93、
+客户端 359；其中三处引擎用例只在本地索引记录了提交时才跑，没有提交的检出报 1530）。三套 runner
 各自拿自己的总数和这句话对账，对不上就失败，所以这个数字不会再漂。其中 7 项是编解码护栏：它把 GBK 能编码的每个字符映回字节，一旦连续一段又能被
 UTF-8 解码成正常文本就失败 —— 这正是双解码字符串的样子，而字符黑名单总是漏掉它。另有 6 项是
 发布卫生：`.npmrc` 与 `package-lock.json` 必须只指向 `registry.npmjs.org`（0.1.7 的 lockfile 全指
@@ -205,7 +211,7 @@ GitNexus impact · foo
 
 **写入前的门禁是另一个开关。** `precheck: false` 同时关掉它的两半：宽 `edit` / `write` 之前的确认，以及系统提示里的改动集那一行；面板、风险行和 `gitnexus_risk` 不受影响。阈值是三个并列条件，满足任一条即触发：被 5 个以上文件引用、有 2 处以上跨社区引用、或总引用数超过 40。它们刻意宽松：连只有一个调用者的私有小函数都弹确认，会把人训练成一味点“继续”，而那种习惯比没有门禁更糟。
 
-`graphTools: false` 可以把这三个工具整体关掉，只留 coverage 与 delta（它们不需要起子进程）。
+`graphTools: false` 会把三个图工具与 `gitnexus_risk` 整体关掉，只留 `gitnexus_coverage`、`gitnexus_delta` 与 `gitnexus_doctor`（它们不需要起子进程）。
 
 
 搜索分为两种模式：

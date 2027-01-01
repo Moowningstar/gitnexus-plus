@@ -63,5 +63,5 @@ export function mountProjectsRoute(webServer: WebServerService): () => void {
     });
   });
 
-  return webServer.register({ kind: 'prefix', path: '/api/gitnexus/projects', handler });
+  return webServer.register({ kind: 'prefix', path: '/api/gitnexus/projects', handler, auth: 'required' });
 }

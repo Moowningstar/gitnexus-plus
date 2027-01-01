@@ -107,5 +107,5 @@ export function mountAnalyzeRoute(webServer: WebServerService, deps: AnalyzeRout
     sendJson(res, 200, { ok: true, run });
   });
 
-  return webServer.register({ kind: 'prefix', path: '/api/gitnexus/analyze', handler });
+  return webServer.register({ kind: 'prefix', path: '/api/gitnexus/analyze', handler, auth: 'required' });
 }

@@ -81,5 +81,5 @@ export function mountWebViewRoute(webServer: WebServerService, deps: WebViewRout
     sendJson(res, 200, { ok: true, view });
   });
 
-  return webServer.register({ kind: 'prefix', path: '/api/gitnexus/webview', handler });
+  return webServer.register({ kind: 'prefix', path: '/api/gitnexus/webview', handler, auth: 'required' });
 }

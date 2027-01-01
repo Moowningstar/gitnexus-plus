@@ -17,7 +17,8 @@
 
 import { createRequire } from 'node:module';
 import { pathToFileURL } from 'node:url';
-import { existsSync, readFileSync } from 'node:fs';
+import { existsSync, readFileSync, readdirSync } from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
 
 /** Deep paths inside the `gitnexus` package that this plugin depends on. */
@@ -38,6 +39,157 @@ export interface RootDiscoveryOptions {
    * chose — and, after an install from the panel, the only copy on the machine.
    */
   managedPrefix?: string;
+  /**
+   * Platform whose install layouts the environment-free fallback consults. Defaults to
+   * the running one; tests pin it so a fixture means the same thing on every host.
+   */
+  platform?: NodeJS.Platform;
+  /**
+   * Home directory override for that fallback. Normally derived without the
+   * environment at all — see `fallbackLocations`.
+   */
+  home?: string;
+  /**
+   * Set `false` to disable the fallback. Tests use it to keep a probe hermetic.
+   */
+  fallback?: boolean;
+}
+
+/** Prefix directories (the parent of `node_modules`) and the shim directories beside them. */
+export interface FallbackLocations {
+  prefixes: string[];
+  binDirs: string[];
+}
+
+export interface FallbackOptions {
+  env?: NodeJS.ProcessEnv;
+  platform?: NodeJS.Platform;
+  home?: string;
+  moduleUrl?: string;
+}
+
+/** Directory of one module url, or `null` when it cannot be read as a path. */
+function safeDirname(moduleUrl: string): string | null {
+  try {
+    return path.dirname(new URL(moduleUrl).pathname.replace(/^\/([A-Za-z]:)/, '$1'));
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * The home directory, derived from this module's own path before the environment.
+ *
+ * WHY NOT `os.homedir()` FIRST
+ * ---------------------------
+ * A DSH deployment runs plugin code with `process.env` emptied, and libuv answers
+ * `os.homedir()` out of that environment: the result is either missing or a
+ * synthesized `undefined`-rooted path. The plugin's own location is the one anchor
+ * that survives, because it is a real path the loader already resolved —
+ * `<home>/.dsh/profiles/<profile>/node_modules/<plugin>/lib/…` names the home
+ * directory without reading anything.
+ */
+function resolveHome(options: FallbackOptions): string | null {
+  if (typeof options.home === 'string' && options.home !== '') return options.home;
+
+  let dir = safeDirname(options.moduleUrl ?? import.meta.url);
+  while (dir !== null) {
+    if (path.basename(dir) === '.dsh') return path.dirname(dir);
+    const parent = path.dirname(dir);
+    if (parent === dir) break;
+    dir = parent;
+  }
+
+  try {
+    const home = os.homedir();
+    // A scrubbed environment produces `undefined`-rooted answers; none of them is a
+    // home directory.
+    if (typeof home === 'string' && home !== '' && !/(^|[\\/])undefined([\\/]|$)/.test(home)) return home;
+  } catch {
+    /* no home to speak of */
+  }
+  return null;
+}
+
+/** The home directory this plugin inferred, or `null`. Exposed for the doctor surface. */
+export function inferredHome(options: FallbackOptions = {}): string | null {
+  return resolveHome(options);
+}
+
+/** Version directories (`v24.18.1`) directly under `base`, if it exists. */
+function versionDirs(base: string): string[] {
+  try {
+    return readdirSync(base, { withFileTypes: true })
+      .filter((entry) => entry.isDirectory() && /^v?\d+\.\d+\.\d+$/.test(entry.name))
+      .map((entry) => path.join(base, entry.name))
+      .slice(0, 16);
+  } catch {
+    return [];
+  }
+}
+
+/**
+ * The settled install locations for a platform, probed without reading `PATH`.
+ *
+ * WHY THIS EXISTS
+ * ---------------
+ * A PATH-only probe assumes the process was handed an environment, and that
+ * assumption is false under a DSH host: `process.env.PATH` is absent, the PATH loop
+ * examined zero directories, and the panel reported "本机没有 GitNexus" on a machine
+ * whose global `gitnexus` was installed and runnable. `probedDirs: 0` was the only
+ * clue. These layouts are where npm and the nvm family actually write, and they cost
+ * a handful of `stat` calls when PATH already answered.
+ *
+ * The list is a rescue, not a replacement: callers append it after PATH, so on a
+ * normal machine a PATH hit still wins and this adds nothing visible.
+ */
+export function fallbackLocations(options: FallbackOptions = {}): FallbackLocations {
+  const env = options.env ?? {};
+  const platform = options.platform ?? process.platform;
+  const home = resolveHome(options);
+  const prefixes: string[] = [];
+  const binDirs: string[] = [];
+
+  if (platform === 'win32') {
+    const push = (dir: string): void => {
+      prefixes.push(dir);
+      binDirs.push(dir);
+    };
+    if (typeof env.APPDATA === 'string' && env.APPDATA !== '') push(path.join(env.APPDATA, 'npm'));
+    const programFiles = typeof env.ProgramFiles === 'string' && env.ProgramFiles !== '' ? env.ProgramFiles : 'C:\\Program Files';
+    push(path.join(programFiles, 'nodejs'));
+    if (home !== null) {
+      push(path.join(home, 'AppData', 'Roaming', 'npm'));
+      push(path.join(home, 'AppData', 'Local', 'Programs', 'nodejs'));
+      // nvm-for-windows keeps the active tree behind a symlink; the forks disagree on
+      // `NVM_HOME` (Roaming *or* Local) and on whether versions live under `tools\nvm`.
+      push(path.join(home, 'AppData', 'Local', 'Author Software', 'nvm', '.nodejs'));
+      push(path.join(home, 'AppData', 'Roaming', 'nvm', '.nodejs'));
+      for (const base of [
+        path.join(home, 'tools', 'nvm'),
+        path.join(home, 'AppData', 'Roaming', 'nvm'),
+        path.join(home, 'AppData', 'Local', 'nvm'),
+        path.join(home, '.nvm'),
+        path.join(home, '.nvm', 'versions', 'node'),
+      ]) {
+        for (const version of versionDirs(base)) push(version);
+      }
+      push(path.join(home, 'scoop', 'apps', 'nodejs', 'current'));
+    }
+  } else {
+    prefixes.push('/usr/local/lib', '/usr/lib');
+    binDirs.push('/usr/local/bin', '/usr/bin');
+    if (home !== null) {
+      prefixes.push(path.join(home, '.npm-global', 'lib'));
+      binDirs.push(path.join(home, '.npm-global', 'bin'));
+      for (const version of versionDirs(path.join(home, '.nvm', 'versions', 'node'))) {
+        prefixes.push(path.join(version, 'lib'));
+        binDirs.push(path.join(version, 'bin'));
+      }
+    }
+  }
+
+  return { prefixes: [...new Set(prefixes)], binDirs: [...new Set(binDirs)] };
 }
 
 /**
@@ -117,6 +269,23 @@ function candidateRoots(options: RootDiscoveryOptions = {}): string[] {
     /* not resolvable from here — the other candidates may still work */
   }
 
+  // Settled install locations, appended last and probed without reading `PATH`.
+  //
+  // A scrubbed environment is a real deployment, not a hypothetical: under DSH the
+  // plugin process has no `PATH`, so the loop above walked zero directories and every
+  // caller silently degraded to the fallback scan. Appending keeps a PATH hit
+  // authoritative on a normal machine while giving a blind one something to find.
+  if (options.fallback !== false) {
+    for (const prefix of fallbackLocations({
+      env: options.env,
+      platform: options.platform,
+      home: options.home,
+      moduleUrl: options.moduleUrl,
+    }).prefixes) {
+      roots.push(path.join(prefix, 'node_modules', 'gitnexus'));
+    }
+  }
+
   return [...new Set(roots.map((r) => path.resolve(r)))];
 }
 
@@ -150,6 +319,9 @@ function rootCacheKey(options: RootDiscoveryOptions): string {
     options.managedPrefix ?? '',
     override.GITNEXUS_PACKAGE_ROOT ?? process.env.GITNEXUS_PACKAGE_ROOT ?? '',
     options.moduleUrl ?? '',
+    options.platform ?? process.platform,
+    options.home ?? '',
+    options.fallback === false ? '0' : '1',
     pathValue,
   ].join('\u0000');
 }

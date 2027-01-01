@@ -84,5 +84,5 @@ export function mountFileHistoryRoute(
     });
   });
 
-  return webServer.register({ kind: 'prefix', path: '/api/gitnexus/file-history', handler });
+  return webServer.register({ kind: 'prefix', path: '/api/gitnexus/file-history', handler, auth: 'required' });
 }

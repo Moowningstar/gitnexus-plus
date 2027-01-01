@@ -177,7 +177,7 @@ plugin.apply(stub.ctx, defaults);
 // query — and risk, which reads the resident tracker's verdict about the current
 // change set. The first two describe the index; the graph tools answer about symbols;
 // risk is the only one that answers about the edit in progress.
-check('exactly six tools registered', stub.registered.length === 6, `got ${stub.registered.length}`);
+check('exactly seven tools registered', stub.registered.length === 7, `got ${stub.registered.length}`);
 const tool = stub.registered.find((entry) => entry.name === 'gitnexus_coverage');
 const deltaTool = stub.registered.find((entry) => entry.name === 'gitnexus_delta');
 const riskTool = stub.registered.find((entry) => entry.name === 'gitnexus_risk');
@@ -356,9 +356,9 @@ section('graphTools: false withdraws the three graph tools');
 const plainStub = makeStubContext();
 plugin.apply(plainStub.ctx, { ...defaults, graphTools: false });
 check(
-  'only the two index tools remain',
-  plainStub.registered.length === 2 &&
-    plainStub.registered.every((entry) => entry.name !== 'gitnexus_impact' && entry.name !== 'gitnexus_query'),
+  'the index tools and the doctor remain',
+  plainStub.registered.length === 3 &&
+    plainStub.registered.every((entry) => !['gitnexus_impact', 'gitnexus_query', 'gitnexus_risk'].includes(entry.name)),
   JSON.stringify(plainStub.registered.map((t) => t.name)),
 );
 
@@ -459,7 +459,11 @@ check('webServer was injected', stub.injected.includes('webServer'), JSON.string
 // workspace, installing runs the dependency tree's build scripts, the branch switch writes
 // to the project's working tree, and the web view owns a child process that outlives the
 // request.
-check('exactly thirteen routes mounted', stub.routes.length === 13, `got ${stub.routes.length} (${stub.routes.map((r) => r.path).join(', ')})`);
+check(
+  'exactly fourteen routes mounted, doctor included',
+  stub.routes.length === 14 && stub.routes.some((r) => r.path === '/api/gitnexus/doctor'),
+  `got ${stub.routes.length} (${stub.routes.map((r) => r.path).join(', ')})`,
+);
 check(
   'the branch switch is mounted',
   stub.routes.some((r) => r.path === '/api/gitnexus/checkout'),
@@ -516,6 +520,11 @@ check(
   JSON.stringify(stub.routes.map((r) => r.path)),
 );
 check('every route is a prefix kind', stub.routes.every((r) => r.kind === 'prefix'));
+check(
+  'every route requires an authenticated DSH peer',
+  stub.routes.length > 0 && stub.routes.every((r) => r.auth === 'required'),
+  JSON.stringify(stub.routes.map((r) => ({ path: r.path, auth: r.auth }))),
+);
 // The assertion this replaced said "no route starts a re-index", which was the old
 // contract and had to fail when it changed. What matters now is which routes can write.
 check(
@@ -735,7 +744,7 @@ section('serveRoutes=false suppresses the routes');
 const off = makeStubContext();
 plugin.apply(off.ctx, { ...defaults, serveRoutes: false });
 check('no routes when disabled', off.routes.length === 0, `got ${off.routes.length}`);
-check('tool still registered when disabled', off.registered.length === 6, `got ${off.registered.length}`);
+check('tool still registered when disabled', off.registered.length === 7, `got ${off.registered.length}`);
 
 section('the pre-change gate hooks the edit pipeline');
 
@@ -765,7 +774,7 @@ check(
 );
 check(
   'precheck: false still registers every tool',
-  gateOff.registered.length === 6,
+  gateOff.registered.length === 7,
   `got ${gateOff.registered.length}`,
 );
 // The flag is the escape hatch for both halves. Asserting only the listener would let a

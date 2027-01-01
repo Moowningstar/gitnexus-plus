@@ -66,5 +66,5 @@ export function mountDeltaRoute(webServer: WebServerService, deps: DeltaRouteDep
     });
   });
 
-  return webServer.register({ kind: 'prefix', path: '/api/gitnexus/delta', handler });
+  return webServer.register({ kind: 'prefix', path: '/api/gitnexus/delta', handler, auth: 'required' });
 }

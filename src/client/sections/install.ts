@@ -46,6 +46,11 @@ export function ToolchainNotice({
   const elapsed =
     activeRun === null ? 0 : Math.max(0, Math.round(((activeRun.finishedAt ?? at) - activeRun.startedAt) / 1000));
   const libraryOnly = toolchain.verdict === 'library-only';
+  // `unknown` is not a quieter `absent`: the probe was handed no PATH, so it never
+  // looked. Saying "没有 GitNexus" here would be a claim about a machine nobody
+  // examined — on the deployment that produced this state, gitnexus was installed and
+  // runnable the whole time.
+  const unknown = toolchain.verdict === 'unknown';
   const command = 'npm install -g gitnexus';
 
   const copy = (): void => {
@@ -64,7 +69,7 @@ export function ToolchainNotice({
 
   return h(
     Section,
-    { wide: true, title: libraryOnly ? '缺少 gitnexus 命令' : '本机没有 GitNexus' },
+    { wide: true, title: libraryOnly ? '缺少 gitnexus 命令' : unknown ? '无法判断 GitNexus 是否已安装' : '本机没有 GitNexus' },
     h(
       'div',
       { style: { display: 'flex', flexDirection: 'column', gap: '10px', paddingTop: '4px' } },
@@ -77,7 +82,9 @@ export function ToolchainNotice({
           null,
           libraryOnly
             ? '找到了 GitNexus 的库，但没有可执行的 gitnexus 命令（可能只作为依赖安装、未全局链接）。读取不受影响；修复后即可执行增量刷新。'
-            : '本插件读取 .gitnexus/gitnexus.json —— 那份文件由 GitNexus 分析仓库产生，包含每个函数定义、符号关系与执行流。没有它就没什么可展示的。',
+            : unknown
+              ? '当前进程环境里没有 PATH（DSH 会清空环境），插件因此既看不到全局安装的 gitnexus，也不能断定它不存在。它很可能已经装好了 —— 下面的命令用来确认，旧索引仍可读取，只是无法据此声称版本匹配。'
+              : '本插件读取 .gitnexus/gitnexus.json —— 那份文件由 GitNexus 分析仓库产生，包含每个函数定义、符号关系与执行流。没有它就没什么可展示的。',
         ),
       ),
 

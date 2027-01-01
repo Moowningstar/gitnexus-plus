@@ -50,7 +50,7 @@ export function mountInstallRoute(webServer: WebServerService, deps: InstallRout
     sendJson(res, 200, { ok: true, run: deps.status(), cliPath: deps.cliPath() });
   });
 
-  return webServer.register({ kind: 'prefix', path: '/api/gitnexus/install', handler });
+  return webServer.register({ kind: 'prefix', path: '/api/gitnexus/install', handler, auth: 'required' });
 }
 
 /** Narrow a repo path for the panel's benefit; unused by the route itself. */

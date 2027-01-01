@@ -90,5 +90,5 @@ export function mountRiskRoute(webServer: WebServerService, deps: RiskRouteDeps)
     sendJson(res, 200, { ok: true, ...deps.read(absRepo), readAt: new Date().toISOString() });
   });
 
-  return webServer.register({ kind: 'prefix', path: '/api/gitnexus/risk', handler });
+  return webServer.register({ kind: 'prefix', path: '/api/gitnexus/risk', handler, auth: 'required' });
 }

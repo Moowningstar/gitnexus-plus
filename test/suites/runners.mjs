@@ -621,7 +621,7 @@ export async function analyzeTests() {
   await fs.writeFile(path.join(managedPackage, 'dist', 'core', 'ingestion', 'filesystem-walker.js'), '');
 
   const { findGitnexusRoot } = await import('../../lib/gitnexus/root.js');
-  const { findGitnexusCli } = await import('../../lib/gitnexus/toolchain.js');
+  const { findGitnexusCli, readToolchainStatus } = await import('../../lib/gitnexus/toolchain.js');
   const foundRoot = findGitnexusRoot({ managedPrefix: path.join(managedRoot, 'managed') });
   check('a managed install is found as the package root', foundRoot === managedPackage, String(foundRoot));
   const foundCli = findGitnexusCli({ managedPrefix: path.join(managedRoot, 'managed') });
@@ -656,6 +656,42 @@ export async function analyzeTests() {
     viaPosixSpelling === pathPackage,
     String(viaPosixSpelling),
   );
+
+  // A scrubbed environment is a deployment, not a hypothetical: DSH runs plugin code
+  // with `process.env` emptied, so the PATH loop walked zero directories and the panel
+  // reported "本机没有 GitNexus" on a machine whose gitnexus was installed and runnable.
+  // These checks pin both halves of the fix — the verdict stops lying, and the settled
+  // layouts are still found with no environment at all.
+  const blunted = readToolchainStatus({ env: { PATH: '' }, fallback: false });
+  check(
+    'an unmeasurable probe is unknown, not absent',
+    blunted.verdict === 'unknown' && blunted.packageRoot === null && blunted.cli.present === false,
+    JSON.stringify(blunted),
+  );
+
+  const homeRoot = fixturePath('home-fallback');
+  const nvmPrefix = path.join(homeRoot, 'tools', 'nvm', 'v9.9.9');
+  const nvmPackage = path.join(nvmPrefix, 'node_modules', 'gitnexus');
+  await fs.rm(homeRoot, { recursive: true, force: true });
+  await fs.mkdir(path.join(nvmPackage, 'dist', 'cli'), { recursive: true });
+  await fs.mkdir(path.join(nvmPackage, 'dist', 'core', 'ingestion'), { recursive: true });
+  await fs.writeFile(path.join(nvmPackage, 'package.json'), JSON.stringify({ name: 'gitnexus', version: '9.9.9' }));
+  await fs.writeFile(path.join(nvmPackage, 'dist', 'cli', 'index.js'), '');
+  await fs.writeFile(path.join(nvmPackage, 'dist', 'core', 'ingestion', 'filesystem-walker.js'), '');
+  await fs.writeFile(path.join(nvmPrefix, 'gitnexus.cmd'), '@echo off\r\n');
+  const foundWithoutEnv = readToolchainStatus({ env: { PATH: '' }, home: homeRoot, platform: 'win32' });
+  check(
+    'an nvm version directory is found without a PATH',
+    foundWithoutEnv.packageRoot === nvmPackage && foundWithoutEnv.packageVersion === '9.9.9',
+    JSON.stringify({ root: foundWithoutEnv.packageRoot, version: foundWithoutEnv.packageVersion }),
+  );
+  check('a hit from the fallback locations is ready', foundWithoutEnv.verdict === 'ready', JSON.stringify(foundWithoutEnv));
+  check(
+    'the shim beside the package is selected as the CLI',
+    foundWithoutEnv.cli.present === true && foundWithoutEnv.cli.cliPath === path.join(nvmPrefix, 'gitnexus.cmd'),
+    JSON.stringify(foundWithoutEnv.cli),
+  );
+  await fs.rm(homeRoot, { recursive: true, force: true });
 
   // Two installs on PATH: an older copy first, the shim's own package second. The shim
   // is what the CLI runs, so its installation must win — otherwise the helper loads a

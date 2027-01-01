@@ -20,6 +20,7 @@ import { searchTests, ftsSearchTests, searchRouteTests } from './suites/search.m
 import { routeTests, fileHistoryRouteTests, ledgerRouteTests } from './suites/routes.mjs';
 import { checkoutRouteTests } from './suites/checkout-route.mjs';
 import { analyzeTests, installTests } from './suites/runners.mjs';
+import { doctorTests } from './suites/doctor.mjs';
 import { deltaTests } from './suites/delta.mjs';
 import { ledgerTests } from './suites/ledger.mjs';
 import { freshnessTests } from './suites/freshness.mjs';
@@ -75,6 +76,8 @@ export async function main() {
   await checkoutRouteTests();
   await analyzeTests();
   await installTests();
+  // Reads only; it never spawns, so it runs on every host the same way.
+  await doctorTests();
   // `deltaRouteTests` is not listed here: the delta suite invokes it itself, in both the
   // git-less skip path and the normal path, so awaiting it again would double-count.
   await deltaTests();

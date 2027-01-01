@@ -176,5 +176,5 @@ export function mountCoverageRoute(webServer: WebServerService, deps: CoverageRo
     });
   });
 
-  return webServer.register({ kind: 'prefix', path: '/api/gitnexus/coverage', handler });
+  return webServer.register({ kind: 'prefix', path: '/api/gitnexus/coverage', handler, auth: 'required' });
 }

@@ -14,7 +14,11 @@ declare module '@deepseek-ai/cordis' {
   export type RequestHandler = (
     req: import('node:http').IncomingMessage,
     res: import('node:http').ServerResponse,
+    peer?: unknown,
   ) => void | Promise<void>;
+
+  /** Admission policy of a named WebServer route. DSH defaults omitted policy to `required`. */
+  export type WebAuthPolicy = 'anonymous' | 'required' | 'deny';
 
   /** A route the web server carrier knows how to dispatch. */
   export interface RouteSpec {
@@ -22,6 +26,8 @@ declare module '@deepseek-ai/cordis' {
     kind: string;
     path: string;
     handler: RequestHandler;
+    /** Fixed or request-dependent admission. Protected plugin routes state `required` explicitly. */
+    auth?: WebAuthPolicy | ((request: unknown) => WebAuthPolicy);
   }
 
   /** The HTTP carrier, present only on profiles that serve a UI. */

@@ -33,7 +33,7 @@
 import { existsSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import path from 'node:path';
-import { findGitnexusRoot, readGitnexusVersion } from './root.js';
+import { fallbackLocations, findGitnexusRoot, readGitnexusVersion } from './root.js';
 
 /**
  * Filenames a `gitnexus` CLI shim can have, in probe order **per platform**.
@@ -99,7 +99,7 @@ export interface CliProbeFound {
   /** Whether `cliPath` has to be run through `node`. */
   viaNode: boolean;
   /** Where this came from, so an unexpected pick can be diagnosed. */
-  source: 'override' | 'managed' | 'dependency' | 'path';
+  source: 'override' | 'managed' | 'dependency' | 'path' | 'fallback';
   /** The package root it was resolved from, when it came from a dependency. */
   packageRoot: string | null;
 }
@@ -122,7 +122,15 @@ export type ToolchainVerdict =
   /** The library tree is present but no CLI shim was found on PATH. */
   | 'library-only'
   /** Neither was found: the plugin falls back to its own scan rules. */
-  | 'absent';
+  | 'absent'
+  /**
+   * The machine could not be examined, which is not the same as it having no GitNexus.
+   *
+   * Reported when the process was handed no `PATH`: a pristine deployment with a
+   * scrubbed environment produces exactly the same evidence as an uninstalled one, so
+   * claiming `absent` would be an assertion about a machine nobody looked at.
+   */
+  | 'unknown';
 
 export interface ToolchainStatus {
   /** Where the GitNexus package tree was found, if anywhere. */
@@ -150,6 +158,13 @@ export interface ToolchainOptions {
   managedPrefix?: string;
   /** Skips discovery entirely, returning an `absent` verdict — for tests. */
   discover?: boolean;
+  /** Home directory override for the environment-free fallback probe. */
+  home?: string;
+  /**
+   * Set `false` to disable the fallback probe. Tests use it; a normal caller never has
+   * a reason to, because the fallback can only turn a blind `absent` into a real hit.
+   */
+  fallback?: boolean;
 }
 
 /**
@@ -243,6 +258,30 @@ export function findGitnexusCli(options: ToolchainOptions = {}): CliProbeFound |
     }
   }
 
+  // Settled shim directories, probed without `PATH`. Same deployment that motivated
+  // `fallbackLocations` in root.ts: with no environment there are no PATH entries to
+  // walk, and a library found by the fallback package probe is worthless to the panel
+  // if it then refuses to hand over the command that refreshes it.
+  if (options.fallback !== false) {
+    for (const dir of fallbackLocations({
+      env: options.env,
+      platform,
+      home: options.home,
+      moduleUrl: options.moduleUrl,
+    }).binDirs) {
+      for (const name of cliShimNames(platform)) {
+        const candidate = path.join(dir, name);
+        try {
+          if (existsSync(candidate)) {
+            return { present: true, cliPath: candidate, viaNode: false, source: 'fallback', packageRoot: null };
+          }
+        } catch {
+          /* unreadable shim directory — keep looking */
+        }
+      }
+    }
+  }
+
   return { present: false, probedDirs: entries.length };
 }
 
@@ -302,8 +341,19 @@ export function readToolchainStatus(options: ToolchainOptions = {}): ToolchainSt
   const packageVersion = packageRoot === null ? null : readGitnexusVersion(packageRoot);
   const cli = findGitnexusCli(options);
 
+  // `absent` is a claim about the machine, and it may only be made when the machine
+  // could actually be examined. With no `PATH` the probe walked zero directories — the
+  // fallback locations are appended, not exhaustive — so the honest answer is
+  // `unknown`, which the panel renders as "cannot tell" rather than "not installed".
+  const unmeasurable = options.discover !== false && effectivePath(options.env) === '';
   const verdict: ToolchainVerdict =
-    packageRoot !== null && cli.present ? 'ready' : packageRoot !== null ? 'library-only' : 'absent';
+    packageRoot !== null && cli.present
+      ? 'ready'
+      : packageRoot !== null
+        ? 'library-only'
+        : unmeasurable && !cli.present
+          ? 'unknown'
+          : 'absent';
 
   return { packageRoot, packageVersion, cli, verdict };
 }
@@ -323,6 +373,13 @@ export function toolchainNotice(status: ToolchainStatus): string | null {
       return (
         '本机有 GitNexus 库但没有 gitnexus 命令（可能只作为依赖安装、未全局链接）。' +
         '下面的命令需要先 `npm i -g gitnexus` 才能直接执行。'
+      );
+    case 'unknown':
+      return (
+        '无法判断本机是否安装了 GitNexus：当前进程环境里没有 PATH，' +
+        '插件既看不到全局安装，也不能据此断定它不存在。' +
+        '可用环境变量 GITNEXUS_PACKAGE_ROOT / GITNEXUS_CLI 指定安装位置，' +
+        '或在面板里把 GitNexus 装进插件自己的目录。'
       );
     case 'absent':
       return (

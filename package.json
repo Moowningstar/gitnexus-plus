@@ -1,6 +1,6 @@
 {
   "name": "dsh-gitnexus-plus",
-  "version": "0.1.12",
+  "version": "0.1.13",
   "description": "DSH plugin: hand the agent a GitNexus code graph (impact, context and query as model tools), anchor the index to the commit it describes after every refresh, and put GitNexus's own web UI (resizable 3D view, AI settings pre-filled from the environment) beside a sidebar panel for coverage, refresh gating, symbol and full-text search, file history and maintenance.",
   "type": "module",
   "license": "MIT",
@@ -46,7 +46,7 @@
   ],
   "engines": {
     "node": ">=22",
-    "dsh": ">=0.2.0-rc.2 <0.3.0"
+    "dsh": "^0.4.0-rc.2"
   },
   "scripts": {
     "clean": "node scripts/clean.mjs",
@@ -62,7 +62,12 @@
       "patch": "./cordis.patch.yml"
     },
     "client": {
-      "platform": "web"
+      "platform": "web",
+      "inject": [
+        "@deepseek-ai/dsh-client-ui-slots",
+        "@deepseek-ai/dsh-client-ui-sidebar-right",
+        "@deepseek-ai/dsh-client-ui-primitives"
+      ]
     }
   },
   "publishConfig": {
@@ -70,9 +75,9 @@
     "access": "public"
   },
   "peerDependencies": {
-    "@deepseek-ai/cordis": "^4.0.2",
-    "@deepseek-ai/dsh-tools": ">=0.2.0-rc.2 <0.3.0-0",
-    "@deepseek-ai/schemastery": ">=3.0.0 <4.0.0",
+    "@deepseek-ai/cordis": "^4.3.0",
+    "@deepseek-ai/dsh-tools": "^0.4.0-rc.2",
+    "@deepseek-ai/schemastery": ">=3.21.0 <4.0.0",
     "gitnexus": "^1.6.12 || >=1.6.13-rc.0 <2.0.0"
   },
   "peerDependenciesMeta": {
@@ -90,12 +95,14 @@
     }
   },
   "devDependencies": {
-    "@deepseek-ai/cordis": "^4.0.5",
-    "@deepseek-ai/dsh-tools": "^0.2.1-rc.2",
-    "@deepseek-ai/schemastery": "^3.18.5",
+    "@deepseek-ai/cordis": "^4.3.0",
+    "@deepseek-ai/dsh-tools": "^0.4.0-rc.2",
+    "@deepseek-ai/schemastery": "^3.21.0",
     "@types/node": "^26.6.5",
-    "@types/react": "^19.3.0",
-    "react": "^18.3.1",
+    "@types/react": "~19.3.0",
+    "@types/react-dom": "~19.3.0",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
     "typescript": "^5.9.3"
   }
 }

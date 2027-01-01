@@ -78,5 +78,5 @@ export function mountGraphRoute(webServer: WebServerService, deps: GraphRouteDep
     }
   });
 
-  return webServer.register({ kind: 'prefix', path: '/api/gitnexus/graph', handler });
+  return webServer.register({ kind: 'prefix', path: '/api/gitnexus/graph', handler, auth: 'required' });
 }

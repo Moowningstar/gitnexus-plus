@@ -34,6 +34,7 @@ import {
 } from './gitnexus/commands.js';
 import { mountCoverageRoute } from './routes/coverage.js';
 import { mountProjectsRoute } from './routes/projects.js';
+import { mountDoctorRoute } from './routes/doctor.js';
 import { mountAnalyzeRoute } from './routes/analyze.js';
 import { mountInstallRoute } from './routes/install.js';
 import { mountSearchRoute } from './routes/search.js';
@@ -50,7 +51,8 @@ import { checkoutBranch, readCommitDiff, readFileActivity } from './gitnexus/git
 import { describeDelta, readDelta } from './gitnexus/delta.js';
 import { describeStaleness } from './gitnexus/freshness.js';
 import { provideGitSeams } from './gitnexus/git-capture.js';
-import { formatRisk, unknownRisk, evaluateRisk, type RiskReport } from './gitnexus/risk.js';
+import { formatRisk, toRiskToolPayload, unknownRisk, evaluateRisk, type RiskReport, type RiskToolPayload } from './gitnexus/risk.js';
+import { diagnose, formatDiagnostics } from './gitnexus/doctor.js';
 import {
   describeImpact,
   editedFiles,
@@ -329,16 +331,22 @@ interface RiskToolArgs {
  * `evaluated` is separate from `verdict` on purpose: `unknown` with `evaluated: false` means
  * the index could not be asked, which a model must not read as "no dependency risk".
  */
-interface RiskToolResult {
+type RiskToolResult = RiskToolPayload;
+
+/** Arguments the model supplies to `gitnexus_doctor`. */
+interface DoctorToolArgs {
+  /** Repository to inspect; defaults to the process working directory. */
+  repo?: string;
+}
+
+/** What `gitnexus_doctor` returns: the rendered block plus the few fields a host reads. */
+interface DoctorToolResult {
   text: string;
-  evaluated: boolean;
-  verdict: 'broken' | 'exposed' | 'clear' | 'unknown';
-  reason: string | null;
-  broken: number;
-  exposed: number;
-  blind: number;
-  crossCommunity: number;
-  truncated: boolean;
+  verdict: string;
+  /** Empty when no version could be read — the schema is a string, never null. */
+  packageVersion: string;
+  pathPresent: boolean;
+  hints: string[];
 }
 
 /**
@@ -1353,17 +1361,7 @@ export function apply(ctx: Context, config: PluginConfig): void {
           if (args.refresh === true) await tracker.refreshRisk();
           else await tracker.settle();
           const report: RiskReport = tracker.snapshot().risk ?? unknownRisk('尚未评估。', null);
-          return {
-            text: formatRisk(report),
-            evaluated: report.evaluated,
-            verdict: report.verdict,
-            reason: report.reason,
-            broken: report.counts.broken,
-            exposed: report.counts.exposed,
-            blind: report.counts.blind,
-            crossCommunity: report.counts.crossCommunity,
-            truncated: report.truncated || report.filesTruncated,
-          };
+          return toRiskToolPayload(report);
         },
         presentCall: (args) => ({
           card: 'generic',
@@ -1373,6 +1371,61 @@ export function apply(ctx: Context, config: PluginConfig): void {
       }),
     );
   }
+
+  /**
+   * The self-diagnosis tool.
+   *
+   * Not a debug affordance: the reachable failure states of this plugin (no `PATH` in
+   * the process, an install tree that died mid-build, a `.gitnexus` owned by another
+   * checkout) are all reported to the operator as "no GitNexus", and every one of them
+   * needs a different remedy. This answers with the evidence and the one command that
+   * applies, and it never claims more than the probe measured.
+   */
+  ctx.tools.register(
+    defineTool<DoctorToolArgs, DoctorToolResult>({
+      name: 'gitnexus_doctor',
+      description:
+        'Explain the GitNexus toolchain state on this machine: which package and CLI were found ' +
+        '(and by which route), whether the process environment had a PATH to search at all, the ' +
+        'plugin-owned install tree, and the repository storage state — then the commands that fix ' +
+        'what was found. Read-only; never installs, spawns or repairs.',
+      parameters: {
+        repo: {
+          type: 'string',
+          description: 'Absolute path to a repository to inspect. Defaults to the process working directory.',
+        },
+      },
+      output: {
+        schema: {
+          type: 'object',
+          additionalProperties: true,
+          properties: {
+            text: { type: 'string', required: true },
+            verdict: { type: 'string', required: true },
+            packageVersion: { type: 'string', required: true },
+            pathPresent: { type: 'boolean', required: true },
+            hints: { type: 'array', required: true },
+          },
+        },
+        render: (_args, value) => [{ type: 'text', text: value.text }],
+      },
+      async execute(args) {
+        const report = diagnose({ repo: args.repo ?? process.cwd(), managedPrefix: installPrefix });
+        return {
+          text: formatDiagnostics(report),
+          verdict: report.toolchain.verdict,
+          packageVersion: report.toolchain.packageVersion ?? '',
+          pathPresent: report.runtime.pathPresent,
+          hints: report.hints,
+        };
+      },
+      presentCall: (args) => ({
+        card: 'generic',
+        title: `GitNexus doctor · ${String(args.repo ?? '.').split(/[\\/]/).pop()}`,
+        kind: 'read',
+      }),
+    }),
+  );
 
   if (config.serveRoutes) {
     // Optional carrier: absent on headless profiles, so the tool above still works.
@@ -1432,6 +1485,9 @@ export function apply(ctx: Context, config: PluginConfig): void {
 
       const disposers = [
         mountProjectsRoute(svcCtx.webServer),
+        mountDoctorRoute(svcCtx.webServer, {
+          report: (repo) => diagnose({ repo, managedPrefix: installPrefix }),
+        }),
         mountCoverageRoute(svcCtx.webServer, {
           get: (repoPath, options) => coverageFor(repoPath, options),
           maintenance: (repoPath) => maintenanceFor(repoPath),

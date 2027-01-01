@@ -102,6 +102,7 @@ import { DiffView, FileHistorySection } from './sections/file-history';
 import { LanguageBar, LanguageSection } from './sections/languages';
 import { LargeFileList } from './sections/large-files';
 import { MaintenanceSection } from './sections/maintenance';
+import { DiagnosticsSection } from './sections/diagnostics';
 import { WorkspaceOverview, aggregateProjects } from './sections/workspace';
 import { SidebarRightApi } from './types';
 import { CoveragePanel, CoverageTitle, CoverageView, chooseProject } from './views/panel';
@@ -155,7 +156,7 @@ interface SidebarRightTabs {
   register(spec: {
     id: string;
     kind: string;
-    title: () => string;
+    title: (address: string) => string;
     guide: Array<{ id: string; order: number; title: () => string; description: () => string }>;
   }): () => void;
 }
@@ -311,6 +312,7 @@ export const __internals = {
     DiffView,
     ProvenanceBlock,
     MaintenanceSection,
+    DiagnosticsSection,
     WorkspaceOverview,
     aggregateProjects,
     CapabilityStrip,

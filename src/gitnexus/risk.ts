@@ -43,6 +43,42 @@ export interface RiskReport {
   notes: string[];
 }
 
+/**
+ * The JSON shape the `gitnexus_risk` tool declares, normalized for the host schema.
+ *
+ * The report's `reason` is `null` when there is nothing to explain, but the declared
+ * output schema is a string. Returning the null straight through failed the host's
+ * output validation and turned a whole risk answer into a tool error — a shape bug,
+ * not an analysis bug, which is why the normalization lives here rather than at the
+ * registration site.
+ */
+export interface RiskToolPayload {
+  text: string;
+  evaluated: boolean;
+  verdict: RiskVerdict;
+  reason: string;
+  broken: number;
+  exposed: number;
+  blind: number;
+  crossCommunity: number;
+  truncated: boolean;
+}
+
+/** Project one report onto the schema-legal payload the tool returns. */
+export function toRiskToolPayload(report: RiskReport): RiskToolPayload {
+  return {
+    text: formatRisk(report),
+    evaluated: report.evaluated,
+    verdict: report.verdict,
+    reason: report.reason ?? '',
+    broken: report.counts.broken,
+    exposed: report.counts.exposed,
+    blind: report.counts.blind,
+    crossCommunity: report.counts.crossCommunity,
+    truncated: report.truncated || report.filesTruncated,
+  };
+}
+
 /** The empty-by-construction report for a run that could not answer. */
 export function unknownRisk(reason: string, deltaKey: string | null): RiskReport {
   return {

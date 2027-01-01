@@ -6,12 +6,12 @@
  *
  * WHY THE GUARD EXISTS AT ALL
  * ---------------------------
- * On a bare `dsh web` profile a third-party named route is unauthenticated: the
- * carrier owns no TLS, authentication, or Origin policy, and the Host/Origin
- * checks that do exist belong to `client/connection` and cover only the routes it
- * registers itself. The Desktop carrier adds its own gate (an
- * `x-dsh-desktop-renderer` token; unauthenticated requests get 403), but a route
- * that is safe only on one carrier is not safe.
+ * Since DSH 0.2.2-rc.2 every named WebServer route is authenticated by default and
+ * the carrier admits only a live Peer. This plugin keeps that policy explicit
+ * (`auth: 'required'` on every registration) because its routes read the local
+ * filesystem and two of them can mutate an index or a checkout. The checks below
+ * remain as defence in depth: loopback, method allowlist, and same-origin writes
+ * still hold even where a carrier forwards a request from an authenticated page.
  */
 
 import type { IncomingMessage, ServerResponse } from 'node:http';

@@ -4,7 +4,7 @@
 
 **English** · [简体中文](README-CN.md)
 
-**Current release: [0.1.12](https://github.com/Moowningstar/gitnexus-plus/releases/tag/v0.1.12)** ·
+**Current release: [0.1.13](https://github.com/Moowningstar/gitnexus-plus/releases/tag/v0.1.13)** ·
 [npm](https://www.npmjs.com/package/dsh-gitnexus-plus) ·
 [Issues](https://github.com/Moowningstar/gitnexus-plus/issues)
 
@@ -48,6 +48,14 @@ It does not fork GitNexus, rewrite its parser, or bundle/redistribute it. `gitne
   index). The check runs before the manifest is parsed, because that parse does not
   validate ownership. Routes that read git objects — a commit's files, file history,
   checkout — still answer without an index, since they never touch the graph.
+- **Self-diagnosis when GitNexus cannot be found** — DSH can run plugin code with no
+  `PATH`, so "not found" is not the same as "not installed". The panel's read-only
+  **自诊断** card, the `gitnexus_doctor` tool and `GET /api/gitnexus/doctor` report what
+  the plugin actually measured: the Node environment, whether `PATH` exists, package and
+  CLI discovery routes, the managed install tree, and the repository's storage state.
+  Discovery still checks known npm/nvm install layouts when the environment is empty;
+  if nothing can be measured the verdict is `unknown`, never a false `absent`. The card
+  stays out of the way while everything is healthy.
 - **Graph view** — the index's communities drawn on a canvas, with aggregated
   cross-community edges; click a community to see its member symbols and the relations
   among them, click a symbol to open its file at the line. Node and edge budgets are
@@ -230,9 +238,11 @@ It does not fork GitNexus, rewrite its parser, or bundle/redistribute it. `gitne
 
 Requirements:
 
-- DSH `>=0.2.0-rc.2 <0.3.0` (checked item by item against the desktop host `0.2.1-rc.3`:
-  the `shell`, `webServer`, `sandboxPolicy` and `tools` services, the `sidebar.right.pane.tab`
-  slot and the client primitives this plugin uses are all still there)
+- DSH `^0.4.0-rc.2` (checked against the desktop host `0.4.0-rc.2`: the `shell`, `webServer`,
+  `sandboxPolicy`, `tools`, `systemPrompt` and `approval` services, the
+  `sidebar.right.pane.tab` slot, the `useSessions` / `useWorkspaces` standard hooks and the
+  client primitives this plugin uses are all still there; named routes register with
+  `auth: 'required'`, and the client bundle runs on React 19)
 - Node `>=22`
 - GitNexus `>=1.6.0 <2.0.0` (peer; not installed by this plugin)
 
@@ -303,8 +313,12 @@ Inside DSH:
 - tool `gitnexus_risk`: `{ repo, refresh?, limit? }` — what the current change set breaks:
   symbols whose file was deleted but still has callers, and modified symbols other files
   still reach; a structural answer from the last analysis, not a compile verdict
+- tool `gitnexus_doctor`: `{ repo? }` — read-only self-diagnosis: Node environment,
+  whether `PATH` exists, GitNexus package and CLI discovery routes, the managed install
+  tree, repository storage state and actionable hints
 - route `GET /api/gitnexus/projects?root=<workspace>` — the workspace's projects (indexed and unindexed git)
 - route `GET /api/gitnexus/coverage?repo=<project>`
+- route `GET /api/gitnexus/doctor?repo=<project>` — the same read-only diagnosis as `gitnexus_doctor` (panel self-diagnosis card)
 - route `GET /api/gitnexus/search?repo=<project>&q=<keyword>&limit=20`
 - route `GET /api/gitnexus/file-history?repo=<project>&path=<file>&days=7` — one file's
   bounded commit timeline
@@ -351,9 +365,9 @@ npm run check
 npm test
 ```
 
-`npm test` builds and runs the engine, plugin and client suites — at 0.1.12 that is 1520
-checks (1072 engine, 92 plugin, 356 client; three of the engine checks only run when the
-local index records a commit, so a checkout without one reports 1517). Each runner also
+`npm test` builds and runs the engine, plugin and client suites — at 0.1.13 that is 1533
+checks (1081 engine, 93 plugin, 359 client; three of the engine checks only run when the
+local index records a commit, so a checkout without one reports 1530). Each runner also
 compares its own total against this sentence and fails when the two disagree, so the number
 cannot drift again. Seven of those are an
 encoding guard: it maps every
@@ -436,8 +450,8 @@ references, or more than forty references in total, any one of which is enough. 
 deliberately loose. A gate that fires on a one-caller private helper teaches people to click
 through confirmations, and a confirmation habit is worse than no gate.
 
-`graphTools: false` withdraws the three tools entirely and keeps `gitnexus_coverage` and
-`gitnexus_delta`, which spawn nothing.
+`graphTools: false` withdraws the three graph tools and `gitnexus_risk` and keeps
+`gitnexus_coverage`, `gitnexus_delta` and `gitnexus_doctor`, which spawn nothing.
 
 
 Search has two modes:

@@ -82,5 +82,5 @@ export function mountFileDiffRoute(
     sendJson(res, 200, { ok: true, ...diff, readAt: new Date().toISOString() });
   });
 
-  return webServer.register({ kind: 'prefix', path: '/api/gitnexus/file-diff', handler });
+  return webServer.register({ kind: 'prefix', path: '/api/gitnexus/file-diff', handler, auth: 'required' });
 }

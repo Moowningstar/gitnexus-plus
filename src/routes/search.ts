@@ -84,5 +84,5 @@ export function mountSearchRoute(webServer: WebServerService, deps: SearchRouteD
     }
   });
 
-  return webServer.register({ kind: 'prefix', path: '/api/gitnexus/search', handler });
+  return webServer.register({ kind: 'prefix', path: '/api/gitnexus/search', handler, auth: 'required' });
 }

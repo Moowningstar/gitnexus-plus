@@ -86,10 +86,16 @@ export function useProjectPath(props: SlotProps): string | null {
 
   const selectWorkspace = typeof props?.useWorkspaces === 'function' ? props.useWorkspaces : () => null;
   const fromWorkspace = selectWorkspace((snapshot) => {
-    const list = snapshot?.workspaces;
-    if (!Array.isArray(list) || typeof sessionId !== 'string') return null;
+    // DSH 0.4's WorkspaceSnapshot exposes `items` and each WorkspaceView names its
+    // main directory `path`. The earlier `workspaces[].cwd` shape is kept as a
+    // fallback so the panel still resolves on a host from before the change.
+    type WorkspaceCandidate = { sessionIds?: string[]; path?: string; cwd?: string };
+    const raw: readonly WorkspaceCandidate[] | undefined = snapshot?.items ?? snapshot?.workspaces;
+    const list: readonly WorkspaceCandidate[] = Array.isArray(raw) ? raw : [];
+    if (typeof sessionId !== 'string') return null;
     const mine = list.find((w) => Array.isArray(w?.sessionIds) && w.sessionIds.includes(sessionId));
-    return typeof mine?.cwd === 'string' && mine.cwd !== '' ? mine.cwd : null;
+    const directory = typeof mine?.path === 'string' ? mine.path : mine?.cwd;
+    return typeof directory === 'string' && directory !== '' ? directory : null;
   });
 
   if (typeof explicit === 'string' && explicit !== '') return explicit;

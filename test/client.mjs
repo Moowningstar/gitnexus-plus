@@ -1131,6 +1131,17 @@ const wsOnly = {
 };
 check('falls back to the workspace list', I.useProjectPath(wsOnly) === '/proj/ws', String(I.useProjectPath(wsOnly)));
 
+const wsItemsOnly = {
+  sessionId: 'sess-3',
+  useSessions: (sel) => sel({ byId: {} }),
+  useWorkspaces: (sel) => sel({ items: [{ sessionIds: ['sess-3'], path: '/proj/dsh04-items' }] }),
+};
+check(
+  'falls back to the DSH 0.4 WorkspaceSnapshot items and their path',
+  I.useProjectPath(wsItemsOnly) === '/proj/dsh04-items',
+  String(I.useProjectPath(wsItemsOnly)),
+);
+
 check(
   'an explicit params.repo wins over both',
   I.useProjectPath({ ...sessionProps, params: { repo: '/proj/explicit' } }) === '/proj/explicit',

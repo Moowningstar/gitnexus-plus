@@ -171,4 +171,53 @@ export async function interactionSuite({ I, React: facade, check, section }) {
   } finally {
     globalThis.fetch = realFetch;
   }
+
+  // The diagnostics card is conditional by design: it answers "why can't it see GitNexus"
+  // and must stay off screen while the machine is healthy, or it becomes a permanent
+  // banner in a panel whose job is to surface problems.
+  section('the diagnostics card only speaks when something is wrong');
+  const doctorBody = (doctor) => ({ ok: true, doctor });
+  const healthyDoctor = {
+    plugin: { name: 'dsh-gitnexus-plus', version: '0.1.13' },
+    runtime: { node: '24.18.1', platform: 'win32', pathPresent: true, pathEntries: 12, home: 'C:/u', fallbackPrefixes: 7 },
+    toolchain: {
+      verdict: 'ready',
+      packageRoot: 'C:/g',
+      packageVersion: '1.6.12',
+      cli: { present: true, path: 'C:/g/gitnexus.cmd', source: 'path', probedDirs: null },
+    },
+    install: { prefix: 'C:/p', present: false, version: null, linkCommand: null },
+    index: {
+      state: 'owned',
+      manifest: 'gitnexus.json',
+      hasCodeIndexDB: true,
+      usable: true,
+      foreignRepoPath: null,
+      foreignStoragePath: null,
+      reason: null,
+      repo: '/repo',
+    },
+    hints: [],
+  };
+  const realDoctorFetch = globalThis.fetch;
+  try {
+    globalThis.fetch = async () => ({ status: 200, ok: true, json: async () => doctorBody(healthyDoctor) });
+    const healthy = mount(React.createElement(I.DiagnosticsSection, { projectPath: '/repo' }), { react: facade });
+    await healthy.settle();
+    check('a healthy machine renders no diagnostics card', !healthy.text().includes('自诊断'), healthy.text().slice(0, 160));
+    healthy.unmount();
+
+    const broken = { ...healthyDoctor, toolchain: { ...healthyDoctor.toolchain, verdict: 'absent', packageRoot: null, packageVersion: null }, hints: ['PATH 与已知落点都没有 GitNexus。'] };
+    globalThis.fetch = async () => ({ status: 200, ok: true, json: async () => doctorBody(broken) });
+    const unhealthy = mount(React.createElement(I.DiagnosticsSection, { projectPath: '/repo' }), { react: facade });
+    await unhealthy.settle();
+    check(
+      'a machine that cannot find GitNexus renders the card',
+      unhealthy.text().includes('自诊断') && unhealthy.text().includes('absent'),
+      unhealthy.text().slice(0, 200),
+    );
+    unhealthy.unmount();
+  } finally {
+    globalThis.fetch = realDoctorFetch;
+  }
 }

@@ -330,7 +330,39 @@ export interface ClientToolchain {
   packageRoot: string | null;
   packageVersion: string | null;
   cli: { present: boolean; source?: string; viaNode?: boolean };
-  verdict: 'ready' | 'library-only' | 'absent';
+  verdict: 'ready' | 'library-only' | 'absent' | 'unknown';
+}
+
+/** The host's self-diagnosis, as the `/api/gitnexus/doctor` route reports it. */
+export interface ClientDoctor {
+  plugin: { name: string; version: string };
+  runtime: {
+    node: string;
+    platform: string;
+    pathPresent: boolean;
+    pathEntries: number;
+    home: string | null;
+  };
+  toolchain: {
+    verdict: string;
+    packageRoot: string | null;
+    packageVersion: string | null;
+    cli: { present: boolean; path: string | null; source: string | null; probedDirs: number | null };
+  };
+  install: { prefix: string; present: boolean; version: string | null; linkCommand: string | null };
+  index:
+    | {
+        state: string;
+        manifest: 'gitnexus.json' | 'meta.json' | null;
+        hasCodeIndexDB: boolean;
+        usable: boolean;
+        foreignRepoPath: string | null;
+        foreignStoragePath: string | null;
+        reason: string | null;
+        repo: string;
+      }
+    | null;
+  hints: string[];
 }
 
 /** One project under the current workspace, indexed or not. */
@@ -814,7 +846,12 @@ export interface SlotProps {
   useSessions?: <T>(selector: (snapshot: { byId?: Record<string, { cwd?: string }> }) => T) => T;
   /** Snapshot selector over the workspace list, matched by `sessionIds`. */
   useWorkspaces?: <T>(
-    selector: (snapshot: { workspaces?: Array<{ sessionIds?: string[]; cwd?: string }> }) => T,
+    selector: (snapshot: {
+      /** DSH 0.4 WorkspaceSnapshot: WorkspaceView carries its main directory as `path`. */
+      items?: Array<{ sessionIds?: string[]; path?: string }>;
+      /** Pre-0.4 snapshot shape, still accepted by the resolver as a fallback. */
+      workspaces?: Array<{ sessionIds?: string[]; cwd?: string }>;
+    }) => T,
   ) => T;
   useTabInfo?: () => unknown;
 }
